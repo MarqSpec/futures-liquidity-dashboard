@@ -21,7 +21,7 @@ import {
   type OidcEndpoints,
 } from "./oidc.ts";
 
-// reference: ARCHITECTURE.md D-77
+// reference: ARCHITECTURE.md D-71
 // Every value here is synthetic: a made-up provider at idp.example and tokens that are not signed.
 
 const config: OidcClientConfig = { authority: "https://idp.example/realms/demo", clientId: "demo-dashboard", scope: "openid profile" };

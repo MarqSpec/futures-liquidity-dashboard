@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// reference: ARCHITECTURE.md D-77
+// reference: ARCHITECTURE.md D-71
 // Sign-in through an OpenID Connect provider: the Authorization Code flow with PKCE (RFC 7636), as a public client with no
 // secret. The API decides what a signed-in user may do; the browser only carries the access token. Tokens live in
 // sessionStorage, like the viewer key (D-30): kept across a reload, dropped when the tab closes, never in a VITE_* value.

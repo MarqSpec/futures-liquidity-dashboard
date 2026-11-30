@@ -7,7 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace MarqSpec.FuturesLiquidityDashboard.Api.Auth;
 
-/// <summary>Viewer and agent access: API keys (D-16), and sign-in through an OpenID Connect provider when on (D-77).</summary>
+/// <summary>Viewer and agent access: API keys (D-16), and sign-in through an OpenID Connect provider when on (D-71).</summary>
 public static class AuthServiceCollectionExtensions
 {
     /// <summary>The claim a signed-in user's name is read from: <c>Identity.Name</c>, which keys layouts and the journal.</summary>

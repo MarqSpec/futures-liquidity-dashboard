@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace MarqSpec.FuturesLiquidityDashboard.UnitTests.Auth;
 
-// reference: ARCHITECTURE.md D-77, D-30
+// reference: ARCHITECTURE.md D-71, D-30
 public sealed class CredentialRouterTests
 {
     // Synthetic: a JWT's shape (header {"alg":"none"}), not a real token.

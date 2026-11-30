@@ -5,7 +5,7 @@ using MarqSpec.FuturesLiquidityDashboard.Api.Endpoints;
 
 namespace MarqSpec.FuturesLiquidityDashboard.UnitTests.Auth;
 
-// reference: ARCHITECTURE.md D-77; INTERFACES.md D.1
+// reference: ARCHITECTURE.md D-71; INTERFACES.md D.1
 // The browser asks for an API key exactly when oidc is null, so a config that names a provider while sign-in is off
 // would send every viewer to a sign-in page that cannot succeed.
 public sealed class AuthConfigEndpointTests

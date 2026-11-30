@@ -8,7 +8,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace MarqSpec.FuturesLiquidityDashboard.UnitTests.Auth;
 
-// reference: ARCHITECTURE.md D-77; ARCHITECTURE.md T-4
+// reference: ARCHITECTURE.md D-71; ARCHITECTURE.md T-4
 // What ForOidc does once a token's signature, issuer, audience and lifetime pass: the name every saved layout and journal
 // entry is keyed by, the grants, and the refusal of a token that is not an access token. Every token is synthetic.
 public sealed class OidcTokenValidatedTests

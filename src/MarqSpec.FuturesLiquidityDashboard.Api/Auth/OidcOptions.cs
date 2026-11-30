@@ -1,7 +1,7 @@
 namespace MarqSpec.FuturesLiquidityDashboard.Api.Auth;
 
 /// <summary>
-/// Sign-in through an OpenID Connect provider (ARCHITECTURE.md D-77). Off by default, so local and demo runs keep the
+/// Sign-in through an OpenID Connect provider (ARCHITECTURE.md D-71). Off by default, so local and demo runs keep the
 /// API keys and Development's anonymous grants. When on, the API accepts an access token the provider signed for this
 /// client, and the browser signs in with the Authorization Code flow and PKCE. API keys keep working beside it, for
 /// agents and the Android shell.
