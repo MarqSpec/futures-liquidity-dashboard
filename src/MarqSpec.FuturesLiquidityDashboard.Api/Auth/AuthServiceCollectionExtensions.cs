@@ -2,6 +2,8 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 
 namespace MarqSpec.FuturesLiquidityDashboard.Api.Auth;
 
@@ -13,6 +15,12 @@ public static class AuthServiceCollectionExtensions
 
     /// <summary>The prefix on a signed-in user's name, so it can never equal an API key's <c>Name</c> and share its saved layout.</summary>
     public const string ViewerNamePrefix = "oidc:";
+
+    /// <summary>The payload <c>typ</c> an access token carries at Keycloak. Its ID tokens say <c>ID</c>, its refresh tokens <c>Refresh</c>.</summary>
+    public const string AccessTokenPayloadType = "Bearer";
+
+    /// <summary>The header <c>typ</c> of a JWT access token under RFC 9068, for providers that mark access tokens that way.</summary>
+    public const string AccessTokenHeaderType = "at+jwt";
 
     /// <summary>
     /// Binds and validates <c>Auth</c>, then registers one policy scheme that forwards each request to the key scheme
@@ -60,7 +68,7 @@ public static class AuthServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Validates the provider's signature, issuer, audience and lifetime, then gives the signed-in user the configured
+    /// Validates the provider's signature, issuer, audience, lifetime and token type, then gives the signed-in user the configured
     /// grants as <c>perm</c> claims, exactly as a key's grants are given (D-16). Tokens are never saved or logged.
     /// </summary>
     public static JwtBearerOptions ForOidc(this JwtBearerOptions jwt, OidcOptions oidc, bool isDevelopment)
@@ -94,16 +102,34 @@ public static class AuthServiceCollectionExtensions
             },
             OnTokenValidated = context =>
             {
-                if (context.Principal?.Identity is ClaimsIdentity identity)
+                // An ID token carries the same issuer, audience and signature as an access token, so only its type tells
+                // them apart. It is proof of a sign-in for the browser, never a credential for the API.
+                if (context.Principal?.Identity is not ClaimsIdentity identity || !IsAccessToken(context.SecurityToken, identity))
                 {
-                    identity.AddClaim(new Claim(ViewerNameClaim, ViewerName(identity)));
-                    identity.AddClaims(oidc.Grants.Where(Permissions.IsValidGrant).Select(g => new Claim(Permissions.ClaimType, g)));
+                    context.Fail("The token is not an access token.");
+                    return Task.CompletedTask;
                 }
 
+                identity.AddClaim(new Claim(ViewerNameClaim, ViewerName(identity)));
+                identity.AddClaims(oidc.Grants.Where(Permissions.IsValidGrant).Select(g => new Claim(Permissions.ClaimType, g)));
                 return Task.CompletedTask;
             },
         };
         return jwt;
+    }
+
+    /// <summary>
+    /// True when the token says it is an access token: a payload <c>typ</c> of <c>Bearer</c> (Keycloak) or a header
+    /// <c>typ</c> of <c>at+jwt</c> (RFC 9068). Anything else, an ID token or a token with no type, is refused.
+    /// </summary>
+    public static bool IsAccessToken(SecurityToken? token, ClaimsIdentity identity)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        var payloadType = identity.FindFirst("typ")?.Value;
+        var headerType = (token as JsonWebToken)?.Typ;
+        return string.Equals(payloadType, AccessTokenPayloadType, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(headerType, AccessTokenHeaderType, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(headerType, "application/" + AccessTokenHeaderType, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary><c>oidc:</c> and the provider's user name, or its subject when the token carries no user name.</summary>

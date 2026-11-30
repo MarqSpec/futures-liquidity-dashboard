@@ -25,35 +25,55 @@ describe("market hub auth", () => {
     clearApiKey();
   });
 
-  it("should return the stored key from the access token factory and not put it in the url", () => {
+  it("should return the stored key from the access token factory and not put it in the url", async () => {
     useApiKeyStorage(store);
     setApiKey("synthetic-test-key");
     const options = marketHubOptions();
     const url = "http://localhost/hubs/market";
 
-    expect(options.accessTokenFactory?.()).toBe("synthetic-test-key");
+    await expect(options.accessTokenFactory?.()).resolves.toBe("synthetic-test-key");
     expect(url).not.toContain("synthetic-test-key");
   });
 
-  it("should return an empty token when no key is stored", () => {
+  it("should return an empty token when no key is stored", async () => {
     useApiKeyStorage(store);
 
-    expect(marketHubOptions().accessTokenFactory?.()).toBe("");
+    await expect(marketHubOptions().accessTokenFactory?.()).resolves.toBe("");
   });
 
-  it("should use a WebSocket and the same access token when the shell is native", () => {
+  it("should use a WebSocket and the same access token when the shell is native", async () => {
     const options = marketHubOptions(() => "synthetic-test-key", true);
 
     expect(options.skipNegotiation).toBe(true);
     expect(options.transport).toBe(HttpTransportType.WebSockets);
-    expect(options.accessTokenFactory?.()).toBe("synthetic-test-key");
+    await expect(options.accessTokenFactory?.()).resolves.toBe("synthetic-test-key");
   });
 
-  it("should keep negotiation when the page is the browser", () => {
+  it("should keep negotiation when the page is the browser", async () => {
     const options = marketHubOptions(() => "synthetic-test-key", false);
 
     expect(options.skipNegotiation).toBeUndefined();
-    expect(options.accessTokenFactory?.()).toBe("synthetic-test-key");
+    await expect(options.accessTokenFactory?.()).resolves.toBe("synthetic-test-key");
+  });
+
+  it("should send the signed-in tab's access token rather than the viewer key when both are held", async () => {
+    const options = marketHubOptions(
+      () => "synthetic-test-key",
+      false,
+      () => Promise.resolve("synthetic-access"),
+    );
+
+    await expect(options.accessTokenFactory?.()).resolves.toBe("synthetic-access");
+  });
+
+  it("should fall back to the viewer key when the tab has no access token", async () => {
+    const options = marketHubOptions(
+      () => "synthetic-test-key",
+      false,
+      () => Promise.resolve(null),
+    );
+
+    await expect(options.accessTokenFactory?.()).resolves.toBe("synthetic-test-key");
   });
 
   it("should set the indicator timeframe before taking the snapshot", async () => {
@@ -93,7 +113,7 @@ describe("market hub auth", () => {
     expect(delay).toBe(500);
   });
 
-  it("should build the connection with the hub url and the access token factory", () => {
+  it("should build the connection with the hub url and the access token factory", async () => {
     useApiKeyStorage(store);
     setApiKey("synthetic-test-key");
     const urls: string[] = [];
@@ -115,6 +135,6 @@ describe("market hub auth", () => {
     }
 
     expect(urls).toEqual(["http://localhost/hubs/market"]);
-    expect(tokens).toEqual(["synthetic-test-key"]);
+    expect(await Promise.all(tokens)).toEqual(["synthetic-test-key"]);
   });
 });

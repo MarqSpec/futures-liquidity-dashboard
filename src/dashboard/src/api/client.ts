@@ -4,7 +4,7 @@ import type { LayoutSettings } from "../domain/layout.ts";
 import { layoutDocumentSchema, type ServerLayout } from "../domain/layoutPersistence.ts";
 import { readApiKey, reportUnauthorized } from "../lib/apiKey.ts";
 import { DeadlineExceeded, performHttp } from "../lib/httpTransport.ts";
-import { authConfigSchema, readAccessToken, type AuthConfig } from "../lib/oidc.ts";
+import { accessTokenForSend, authConfigSchema, type AuthConfig } from "../lib/oidc.ts";
 import { currentApiBaseUrl, isNativeShell } from "../lib/serverUrl.ts";
 import { instrumentSummariesSchema, type InstrumentSummary } from "./schemas.ts";
 
@@ -62,7 +62,19 @@ function newCorrelationId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
-function headersFor(init: RequestInit): Record<string, string> {
+/**
+ * The headers for one call, credential included. A promise only while an expiring token is refreshed first; otherwise
+ * the headers themselves, so the call starts in the same tick. Exported for tests.
+ */
+export function headersFor(
+  init: RequestInit,
+  readToken: () => string | null | Promise<string | null> = accessTokenForSend,
+): Record<string, string> | Promise<Record<string, string>> {
+  const token = readToken();
+  return token instanceof Promise ? token.then((t) => withCredential(init, t)) : withCredential(init, token);
+}
+
+function withCredential(init: RequestInit, token: string | null): Record<string, string> {
   const headers: Record<string, string> = { Accept: "application/json", "X-Correlation-Id": newCorrelationId() };
   const extra = init.headers;
   if (extra && typeof extra === "object" && !Array.isArray(extra) && !(extra instanceof Headers)) {
@@ -72,8 +84,8 @@ function headersFor(init: RequestInit): Record<string, string> {
       }
     }
   }
-  // A signed-in tab sends its access token; otherwise the viewer key, if any (ARCHITECTURE.md D-30, D-77).
-  const token = readAccessToken();
+  // A signed-in tab sends its access token, refreshed first when it is about to expire; otherwise the viewer key, if
+  // any (ARCHITECTURE.md D-30, D-77).
   const key = token ? null : readApiKey();
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
@@ -92,6 +104,8 @@ export async function once<T>(
   conflict?: z.ZodType<ServerLayout>,
   readFailure?: FailureReader,
 ): Promise<T> {
+  const built = headersFor(init);
+  const headers = built instanceof Promise ? await built : built;
   const timeoutMs = options?.timeoutMs ?? TIMEOUT_MS;
   const timeout = AbortSignal.timeout(timeoutMs);
   let response: Response;
@@ -99,7 +113,7 @@ export async function once<T>(
     response = await performHttp({
       url: `${currentApiBaseUrl()}${path}`,
       init,
-      headers: headersFor(init),
+      headers,
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       callerSignal: signal,
       timeoutMs,

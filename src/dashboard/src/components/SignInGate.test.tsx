@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -33,7 +34,20 @@ function memory() {
   };
 }
 
-function environment(href: string, assigned: string[] = [], replaced: string[] = []): SignInGateEnvironment {
+const PENDING_KEY = "futures-liquidity-dashboard.oidc.pending";
+
+function unsignedJwt(payload: Record<string, unknown>): string {
+  const part = (value: unknown) => btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `${part({ alg: "none" })}.${part(payload)}.c2ln`;
+}
+
+function environment(
+  href: string,
+  assigned: string[] = [],
+  replaced: string[] = [],
+  tokenCalls: string[] = [],
+  nonce: () => string | null = () => null,
+): SignInGateEnvironment {
   return {
     href: () => href,
     origin: () => "https://dashboard.example",
@@ -41,7 +55,12 @@ function environment(href: string, assigned: string[] = [], replaced: string[] =
     assign: (url) => assigned.push(url),
     fetcher: (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      const body = url.endsWith("/.well-known/openid-configuration") ? discovery : { access_token: "synthetic-access", expires_in: 300 };
+      if (!url.endsWith("/.well-known/openid-configuration")) {
+        tokenCalls.push(url);
+      }
+      const body = url.endsWith("/.well-known/openid-configuration")
+        ? discovery
+        : { access_token: "synthetic-access", expires_in: 300, id_token: unsignedJwt({ nonce: nonce() }) };
       return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
     },
     now: () => Date.now(),
@@ -97,9 +116,10 @@ describe("SignInGate", () => {
     );
     const replaced: string[] = [];
     const callback = `https://dashboard.example/auth/callback?code=synthetic-code&state=${started.searchParams.get("state") ?? ""}`;
+    const nonce = started.searchParams.get("nonce");
 
     render(
-      <SignInGate config={config} environment={environment(callback, [], replaced)}>
+      <SignInGate config={config} environment={environment(callback, [], replaced, [], () => nonce)}>
         <p>dashboard</p>
       </SignInGate>,
     );
@@ -108,6 +128,58 @@ describe("SignInGate", () => {
     expect(replaced).toEqual(["/market/MES"]);
     expect(readSession()?.accessToken).toBe("synthetic-access");
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+  });
+
+  it("should finish the sign-in once and open the dashboard when StrictMode runs the effect twice", async () => {
+    const started = new URL(
+      await beginSignIn(
+        config,
+        { authorizationEndpoint: discovery.authorization_endpoint, tokenEndpoint: discovery.token_endpoint, endSessionEndpoint: null },
+        "https://dashboard.example",
+        "/market/MCL",
+      ),
+    );
+    const replaced: string[] = [];
+    const tokenCalls: string[] = [];
+    const callback = `https://dashboard.example/auth/callback?code=strict-code&state=${started.searchParams.get("state") ?? ""}`;
+    const nonce = started.searchParams.get("nonce");
+
+    render(
+      <StrictMode>
+        <SignInGate config={config} environment={environment(callback, [], replaced, tokenCalls, () => nonce)}>
+          <p>dashboard</p>
+        </SignInGate>
+      </StrictMode>,
+    );
+
+    expect(await screen.findByText("dashboard")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(tokenCalls).toHaveLength(1);
+    expect(replaced).toEqual(["/market/MCL"]);
+  });
+
+  it("should leave a pending sign-in alone and trade no code when the page is not the callback", async () => {
+    await beginSignIn(
+      config,
+      { authorizationEndpoint: discovery.authorization_endpoint, tokenEndpoint: discovery.token_endpoint, endSessionEndpoint: null },
+      "https://dashboard.example",
+      "/market/MES",
+    );
+    const tokenCalls: string[] = [];
+
+    render(
+      <SignInGate
+        config={config}
+        environment={environment("https://dashboard.example/market/MES?code=synthetic-code&state=x", [], [], tokenCalls)}
+      >
+        <p>dashboard</p>
+      </SignInGate>,
+    );
+
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy();
+    expect(tokenCalls).toHaveLength(0);
+    expect(store.values.has(PENDING_KEY)).toBe(true);
+    expect(readSession()).toBeNull();
   });
 
   it("should say sign-in is unavailable when the provider cannot be reached", async () => {
