@@ -34,7 +34,7 @@ anonymous grants open the page with no prompt. The Android shell uses that same 
 ## Sign-in
 
 When the API's `GET /api/auth/config` names an OpenID Connect provider (`Auth__Oidc__*`,
-[`ARCHITECTURE.md`](../../ARCHITECTURE.md) D-77), the browser signs in with it instead of asking for a key: the
+[`ARCHITECTURE.md`](../../ARCHITECTURE.md) D-71), the browser signs in with it instead of asking for a key: the
 Authorization Code flow with PKCE, as a public client, redirected to `/auth/callback` (`src/lib/oidc.ts`,
 `src/components/SignInGate.tsx`). The access token is kept in `sessionStorage` for the tab, refreshed before it
 expires, and sent as `Authorization: Bearer` on `/api` and as the SignalR access token on `/hubs/market`, in the

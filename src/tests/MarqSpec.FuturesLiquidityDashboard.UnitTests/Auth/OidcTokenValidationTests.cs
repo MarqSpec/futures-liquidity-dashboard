@@ -9,7 +9,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace MarqSpec.FuturesLiquidityDashboard.UnitTests.Auth;
 
-// reference: ARCHITECTURE.md D-77; ARCHITECTURE.md T-4
+// reference: ARCHITECTURE.md D-71; ARCHITECTURE.md T-4
 public sealed class OidcTokenValidationTests : IDisposable
 {
     private static readonly Uri Instruments = new("/api/instruments", UriKind.Relative);

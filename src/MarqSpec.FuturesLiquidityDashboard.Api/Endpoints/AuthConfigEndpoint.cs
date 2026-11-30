@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 namespace MarqSpec.FuturesLiquidityDashboard.Api.Endpoints;
 
 /// <summary>
-/// <c>GET /api/auth/config</c>, anonymous: how the browser signs in (ARCHITECTURE.md D-77; INTERFACES.md D.1).
+/// <c>GET /api/auth/config</c>, anonymous: how the browser signs in (ARCHITECTURE.md D-71; INTERFACES.md D.1).
 /// It is read at run time, so one image serves every environment. It holds only what a public client already
 /// publishes: the issuer, the client id and the scopes. No grant, key, hash or token is ever in it.
 /// </summary>

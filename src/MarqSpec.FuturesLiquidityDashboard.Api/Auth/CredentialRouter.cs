@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Http;
 namespace MarqSpec.FuturesLiquidityDashboard.Api.Auth;
 
 /// <summary>
-/// Picks the scheme that reads this request's credential (ARCHITECTURE.md D-77). An <c>X-Api-Key</c> header is always
+/// Picks the scheme that reads this request's credential (ARCHITECTURE.md D-71). An <c>X-Api-Key</c> header is always
 /// a key. With sign-in on, a bearer value shaped like a signed JWT goes to the token scheme: from the
 /// <c>Authorization</c> header on any route, or from the <c>access_token</c> query on <c>/hubs</c> only, as D-30 allows
 /// for keys. Everything else stays with the key scheme, so a key on the hub still works.

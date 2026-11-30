@@ -18,7 +18,7 @@ import {
   type OidcEndpoints,
 } from "../lib/oidc.ts";
 
-// reference: ARCHITECTURE.md D-77
+// reference: ARCHITECTURE.md D-71
 
 type GateState =
   | { readonly phase: "checking" }

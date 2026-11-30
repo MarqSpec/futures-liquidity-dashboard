@@ -2,7 +2,7 @@ using MarqSpec.FuturesLiquidityDashboard.Api.Auth;
 
 namespace MarqSpec.FuturesLiquidityDashboard.UnitTests.Auth;
 
-// reference: ARCHITECTURE.md D-77
+// reference: ARCHITECTURE.md D-71
 public sealed class OidcOptionsTests
 {
     private static OidcOptions Valid() => new()

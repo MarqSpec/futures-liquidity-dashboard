@@ -52,7 +52,7 @@ builder.Services.AddHostedService<ReferenceOverlayAgent>();
 builder.Services.AddPositionFeedback(builder.Configuration);
 
 // Viewer and agent access: API keys (ARCHITECTURE.md D-16), and sign-in through an OpenID Connect provider when
-// Auth:Oidc:Enabled is true (D-77).
+// Auth:Oidc:Enabled is true (D-71).
 builder.Services.AddDashboardAuth(builder.Configuration, builder.Environment);
 
 // One JSON shape for HTTP and SignalR: camelCase, enums as strings (INTERFACES.md D.2).

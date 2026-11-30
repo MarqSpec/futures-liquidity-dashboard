@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { beginSignIn, readSession, useOidcStorage, type OidcClientConfig } from "../lib/oidc.ts";
 import { SignInGate, type SignInGateEnvironment } from "./SignInGate.tsx";
 
-// reference: ARCHITECTURE.md D-77
+// reference: ARCHITECTURE.md D-71
 // A made-up provider at idp.example; no token here is signed.
 
 const config: OidcClientConfig = { authority: "https://idp.example/realms/demo", clientId: "demo-dashboard", scope: "openid profile" };

@@ -100,7 +100,7 @@ export function marketHubOptions(
   readToken: () => Promise<string | null> = currentAccessToken,
 ): IHttpConnectionOptions {
   const options: IHttpConnectionOptions = {
-    // A signed-in tab's access token wins over a viewer key (ARCHITECTURE.md D-77). It is read on every negotiate and
+    // A signed-in tab's access token wins over a viewer key (ARCHITECTURE.md D-71). It is read on every negotiate and
     // reconnect, and refreshed first when it is about to expire, so a reconnect never goes out with no credential.
     accessTokenFactory: async () => (await readToken()) ?? readKey() ?? "",
   };

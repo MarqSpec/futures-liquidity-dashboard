@@ -85,7 +85,7 @@ function withCredential(init: RequestInit, token: string | null): Record<string,
     }
   }
   // A signed-in tab sends its access token, refreshed first when it is about to expire; otherwise the viewer key, if
-  // any (ARCHITECTURE.md D-30, D-77).
+  // any (ARCHITECTURE.md D-30, D-71).
   const key = token ? null : readApiKey();
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
@@ -170,7 +170,7 @@ export function getInstruments(signal?: AbortSignal, options?: CallOptions): Pro
   return read("/api/instruments", instrumentSummariesSchema, signal, options);
 }
 
-/** GET /api/auth/config: how this API signs viewers in, asked with no credential (ARCHITECTURE.md D-77). */
+/** GET /api/auth/config: how this API signs viewers in, asked with no credential (ARCHITECTURE.md D-71). */
 export function getAuthConfig(signal?: AbortSignal): Promise<AuthConfig> {
   return read("/api/auth/config", authConfigSchema, signal, { reportUnauthorized: false });
 }

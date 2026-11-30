@@ -6,7 +6,7 @@ import { isNativeShell } from "../lib/serverUrl.ts";
 import { ApiKeyGate } from "./ApiKeyGate.tsx";
 import { SignInGate } from "./SignInGate.tsx";
 
-// reference: ARCHITECTURE.md D-77
+// reference: ARCHITECTURE.md D-71
 
 type Mode = { readonly kind: "checking" } | { readonly kind: "key" } | { readonly kind: "sign-in"; readonly config: OidcClientConfig };
 

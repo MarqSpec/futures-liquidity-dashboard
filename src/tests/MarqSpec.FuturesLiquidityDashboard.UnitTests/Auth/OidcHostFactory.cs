@@ -13,7 +13,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace MarqSpec.FuturesLiquidityDashboard.UnitTests.Auth;
 
-// reference: ARCHITECTURE.md D-77
+// reference: ARCHITECTURE.md D-71
 // A host-booting unit test (engineering-standards.md §8.1): what it guards exists only in the composition, namely that
 // AddDashboardAuth routes a JWT to the token scheme and that scheme trusts only the configured issuer, audience and keys.
 // No provider is called: the discovery document is a static one holding a key generated per run, so every token is synthetic.
