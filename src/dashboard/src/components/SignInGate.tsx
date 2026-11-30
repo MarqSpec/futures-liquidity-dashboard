@@ -9,7 +9,10 @@ import {
   discover,
   needsRefresh,
   readSession,
+  refreshDelay,
+  refreshOnce,
   refreshSession,
+  setSessionRefresher,
   signOut,
   type OidcClientConfig,
   type OidcEndpoints,
@@ -42,6 +45,19 @@ const browser: SignInGateEnvironment = {
   now: () => Date.now(),
 };
 
+// One sign-in per callback URL, whoever asks. React's StrictMode runs the effect twice in development, and the second
+// run would find the pending values already cleared by the first and report a failed sign-in that in fact succeeded.
+const completions = new Map<string, Promise<string>>();
+
+function completeOnce(href: string, start: () => Promise<string>): Promise<string> {
+  let completion = completions.get(href);
+  if (!completion) {
+    completion = start();
+    completions.set(href, completion);
+  }
+  return completion;
+}
+
 function messageOf(error: unknown): string {
   return error instanceof OidcError ? error.message : "Sign-in failed. Try again.";
 }
@@ -65,6 +81,7 @@ export function SignInGate({
 
   useEffect(() => {
     let active = true;
+    let unregister: (() => void) | null = null;
     const settle = (next: GateState) => {
       if (active) {
         setState(next);
@@ -74,9 +91,16 @@ export function SignInGate({
     const start = async () => {
       const found = await discover(config.authority, environment.fetcher);
       endpoints.current = found;
+      if (active) {
+        // API calls and hub reconnects refresh through this before they send a token that is about to expire.
+        unregister = setSessionRefresher(() => refreshSession(config, found, environment.fetcher, environment.now));
+      }
       const href = environment.href();
       if (new URL(href).pathname === CALLBACK_PATH) {
-        const returnTo = await completeSignIn(href, config, found, environment.fetcher, environment.now);
+        const returnTo = await completeOnce(href, () => completeSignIn(href, config, found, environment.fetcher, environment.now));
+        if (!active) {
+          return;
+        }
         environment.replacePath(returnTo);
         return settle({ phase: "signed-in" });
       }
@@ -85,12 +109,18 @@ export function SignInGate({
         return settle({ phase: "signed-out", message: null });
       }
       if (needsRefresh(session, environment.now())) {
-        await refreshSession(config, found, environment.fetcher, environment.now);
+        await refreshOnce();
+      }
+      if (!readSession()) {
+        return settle({ phase: "signed-out", message: "The session has ended. Sign in again." });
       }
       return settle({ phase: "signed-in" });
     };
 
     void start().catch((error: unknown) => {
+      if (!active) {
+        return;
+      }
       if (new URL(environment.href()).pathname === CALLBACK_PATH) {
         environment.replacePath("/");
       }
@@ -102,14 +132,14 @@ export function SignInGate({
       if (!found) {
         return;
       }
-      void refreshSession(config, found, environment.fetcher, environment.now).then(
-        () => settle({ phase: "signed-in" }),
-        () => settle({ phase: "signed-out", message: "The session has ended. Sign in again." }),
+      void refreshOnce().then((session) =>
+        settle(session ? { phase: "signed-in" } : { phase: "signed-out", message: "The session has ended. Sign in again." }),
       );
     });
 
     return () => {
       active = false;
+      unregister?.();
       stop();
     };
   }, [config, environment]);
@@ -124,11 +154,10 @@ export function SignInGate({
     if (!session || !found) {
       return;
     }
-    const delay = Math.max(1_000, session.expiresAt - environment.now() - 60_000);
+    const delay = refreshDelay(session.expiresAt, environment.now());
     const timer = globalThis.setTimeout(() => {
-      void refreshSession(config, found, environment.fetcher, environment.now).then(
-        () => setState({ phase: "signed-in" }),
-        () => setState({ phase: "signed-out", message: "The session has ended. Sign in again." }),
+      void refreshOnce().then((next) =>
+        setState(next ? { phase: "signed-in" } : { phase: "signed-out", message: "The session has ended. Sign in again." }),
       );
     }, delay);
     return () => {

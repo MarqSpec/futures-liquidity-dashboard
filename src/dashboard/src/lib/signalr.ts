@@ -10,7 +10,7 @@ import {
 } from "@microsoft/signalr";
 
 import { readApiKey } from "./apiKey.ts";
-import { readAccessToken } from "./oidc.ts";
+import { currentAccessToken } from "./oidc.ts";
 import { redactSecrets } from "./redactSecrets.ts";
 import { currentHubUrl, isNativeShell } from "./serverUrl.ts";
 
@@ -97,11 +97,12 @@ function errorText(error: unknown): string | null {
 export function marketHubOptions(
   readKey: () => string | null = readApiKey,
   native: boolean = isNativeShell(),
-  readToken: () => string | null = readAccessToken,
+  readToken: () => Promise<string | null> = currentAccessToken,
 ): IHttpConnectionOptions {
   const options: IHttpConnectionOptions = {
-    // A signed-in tab's access token wins over a viewer key (ARCHITECTURE.md D-77).
-    accessTokenFactory: () => readToken() ?? readKey() ?? "",
+    // A signed-in tab's access token wins over a viewer key (ARCHITECTURE.md D-77). It is read on every negotiate and
+    // reconnect, and refreshed first when it is about to expire, so a reconnect never goes out with no credential.
+    accessTokenFactory: async () => (await readToken()) ?? readKey() ?? "",
   };
   if (native) {
     // The WebView origin is not the server, and the API sends no CORS headers. The socket still carries access_token.

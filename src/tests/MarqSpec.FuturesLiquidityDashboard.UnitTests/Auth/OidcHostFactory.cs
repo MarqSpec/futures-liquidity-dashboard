@@ -50,13 +50,18 @@ internal sealed class OidcHostFactory(Dictionary<string, string?>? overrides = n
         ["Auth:Oidc:Grants:0"] = "view-dashboard:MES",
     };
 
-    /// <summary>A token as the provider would sign it. Each argument changes one thing a validator must check.</summary>
+    /// <summary>
+    /// An access token as the provider would sign it. Each argument changes one thing a validator must check; a
+    /// <paramref name="payloadType"/> of <c>ID</c> makes it an ID token, and null leaves the type out.
+    /// </summary>
     public string Token(
         string issuer = Issuer,
         string audience = ClientId,
         TimeSpan? lifetime = null,
         SecurityKey? signedWith = null,
-        string userName = "demo-viewer")
+        string userName = "demo-viewer",
+        string? payloadType = AuthServiceCollectionExtensions.AccessTokenPayloadType,
+        string? headerType = null)
     {
         var now = DateTime.UtcNow;
         var expires = now + (lifetime ?? TimeSpan.FromMinutes(5));
@@ -70,6 +75,16 @@ internal sealed class OidcHostFactory(Dictionary<string, string?>? overrides = n
             Subject = new ClaimsIdentity([new Claim("sub", "synthetic-subject"), new Claim("preferred_username", userName)]),
             SigningCredentials = new SigningCredentials(signedWith ?? _signingKey, SecurityAlgorithms.RsaSha256),
         };
+        if (payloadType is not null)
+        {
+            descriptor.Claims = new Dictionary<string, object> { ["typ"] = payloadType };
+        }
+
+        if (headerType is not null)
+        {
+            descriptor.TokenType = headerType;
+        }
+
         return new JsonWebTokenHandler().CreateToken(descriptor);
     }
 

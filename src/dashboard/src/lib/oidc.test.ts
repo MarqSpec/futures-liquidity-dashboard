@@ -6,12 +6,15 @@ import {
   clearSession,
   codeChallenge,
   completeSignIn,
+  currentAccessToken,
   discover,
   needsRefresh,
   readAccessToken,
   readSession,
+  refreshDelay,
   refreshSession,
   safeReturnPath,
+  setSessionRefresher,
   signOut,
   useOidcStorage,
   type OidcClientConfig,
@@ -75,6 +78,7 @@ describe("oidc", () => {
 
   afterEach(() => {
     useOidcStorage(null);
+    setSessionRefresher(null);
     store.values.clear();
   });
 
@@ -141,7 +145,8 @@ describe("oidc", () => {
   it("should refuse a second use of the same callback when the first one already ran", async () => {
     const started = await startedSignIn();
     const callback = `${origin}/auth/callback?code=synthetic-code&state=${started.searchParams.get("state") ?? ""}`;
-    const fetcher = fakeFetch(() => json({ access_token: "synthetic-access" }));
+    const idToken = unsignedJwt({ nonce: started.searchParams.get("nonce") });
+    const fetcher = fakeFetch(() => json({ access_token: "synthetic-access", id_token: idToken }));
     await completeSignIn(callback, config, endpoints, fetcher);
 
     await expect(completeSignIn(callback, config, endpoints, fetcher)).rejects.toThrow("not started from this tab");
@@ -154,6 +159,67 @@ describe("oidc", () => {
     await expect(
       completeSignIn(`${origin}/auth/callback?code=c&state=${started.searchParams.get("state") ?? ""}`, config, endpoints, fetcher),
     ).rejects.toThrow("did not match");
+    expect(readSession()).toBeNull();
+  });
+
+  it("should refuse the tokens when the provider returns no ID token, since the nonce cannot be checked", async () => {
+    const started = await startedSignIn();
+    const fetcher = fakeFetch(() => json({ access_token: "synthetic-access" }));
+
+    await expect(
+      completeSignIn(`${origin}/auth/callback?code=c&state=${started.searchParams.get("state") ?? ""}`, config, endpoints, fetcher),
+    ).rejects.toThrow("did not match");
+    expect(readSession()).toBeNull();
+  });
+
+  it("should keep the sign-in's ID token when a refresh leaves it out", async () => {
+    store.storage.setItem(
+      "futures-liquidity-dashboard.oidc.session",
+      JSON.stringify({ accessToken: "old", refreshToken: "synthetic-refresh", idToken: "synthetic-id", expiresAt: 0 }),
+    );
+
+    const next = await refreshSession(config, endpoints, fakeFetch(() => json({ access_token: "new" })), () => 0);
+
+    expect(next.idToken).toBe("synthetic-id");
+  });
+
+  it("should refresh before answering when the token is within the margin, once for callers asking together", async () => {
+    store.storage.setItem(
+      "futures-liquidity-dashboard.oidc.session",
+      JSON.stringify({ accessToken: "old", refreshToken: "synthetic-refresh", idToken: null, expiresAt: 10_000 }),
+    );
+    const calls: Call[] = [];
+    const now = () => 0;
+    setSessionRefresher(() =>
+      refreshSession(config, endpoints, fakeFetch(() => json({ access_token: "new", expires_in: 300 }), calls), now),
+    );
+
+    const tokens = await Promise.all([currentAccessToken(now), currentAccessToken(now), currentAccessToken(now)]);
+
+    expect(tokens).toEqual(["new", "new", "new"]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("should answer the stored token and call no provider when it is far from expiry", async () => {
+    store.storage.setItem(
+      "futures-liquidity-dashboard.oidc.session",
+      JSON.stringify({ accessToken: "current", refreshToken: "synthetic-refresh", idToken: null, expiresAt: 300_000 }),
+    );
+    const calls: Call[] = [];
+    setSessionRefresher(() => refreshSession(config, endpoints, fakeFetch(() => json({ access_token: "new" }), calls)));
+
+    await expect(currentAccessToken(() => 0)).resolves.toBe("current");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("should answer no token when the expired session's refresh is refused", async () => {
+    store.storage.setItem(
+      "futures-liquidity-dashboard.oidc.session",
+      JSON.stringify({ accessToken: "old", refreshToken: "synthetic-refresh", idToken: null, expiresAt: 0 }),
+    );
+    setSessionRefresher(() => refreshSession(config, endpoints, fakeFetch(() => json({ error: "invalid_grant" }, 400))));
+
+    await expect(currentAccessToken(() => 1_000)).resolves.toBeNull();
     expect(readSession()).toBeNull();
   });
 
@@ -180,6 +246,12 @@ describe("oidc", () => {
 
     expect(needsRefresh(session, 60_000)).toBe(false);
     expect(needsRefresh(session, 70_000)).toBe(true);
+  });
+
+  it("should refresh a minute ahead, and halfway through a token that lives under two minutes", () => {
+    expect(refreshDelay(300_000, 0)).toBe(240_000);
+    expect(refreshDelay(30_000, 0)).toBe(15_000);
+    expect(refreshDelay(500, 0)).toBe(1_000);
   });
 
   it("should keep the refresh token when the provider does not rotate it", async () => {

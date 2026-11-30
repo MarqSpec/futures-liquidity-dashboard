@@ -92,7 +92,7 @@ only as hashes.
 | `Auth__Keys__0__Name`, `__KeySha256`, `__Grants__0` … | outside Development | none | API keys: a name, the key's SHA-256 as 64 hex characters, and `permission:scope` grants (D-16). Outside Development the process refuses to start without at least one, unless sign-in is on (D-77). The dashboard viewer needs `view-dashboard` and `configure-layout` |
 | `Auth__AnonymousGrants__0` … | no | none; all five in Development | Grants for a request with no key. Startup fails if any are set outside Development |
 | `Auth__ProtectDiagnostics` | no | unset: protected outside Development | `true` requires a key for `/health/ready`, `/metrics` and `/api/diagnostics/depth-width` even in Development; `false` leaves them anonymous everywhere. `/health/live` is always anonymous |
-| `Auth__Oidc__Enabled` | no | `false` | Sign-in through an OpenID Connect provider (D-77). False keeps the key prompt |
+| `Auth__Oidc__Enabled` | no | `false` | Sign-in through an OpenID Connect provider (D-77). False keeps the key prompt. Every user who can sign in to the client gets every `Auth__Oidc__Grants__*` value, so limit who may use the client in the provider. Access tokens must carry a payload `typ` of `Bearer` or a header `typ` of `at+jwt` |
 | `Auth__Oidc__Authority` | when sign-in is on | none | The issuer URL, https (for Keycloak, `https://<host>/realms/<realm>`). Its discovery document must name the same issuer |
 | `Auth__Oidc__ClientId` | when sign-in is on | none | The provider's public client for the dashboard |
 | `Auth__Oidc__Audience` | no | the client id | The `aud` the access token must carry |

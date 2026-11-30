@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, getInstruments, getLayout, LayoutConflictError, putLayout, viewerKeyRejected } from "./client.ts";
+import { ApiError, getInstruments, getLayout, headersFor, LayoutConflictError, putLayout, viewerKeyRejected } from "./client.ts";
 import { defaultLayout } from "../domain/layout.ts";
 import { clearApiKey, setApiKey, subscribeUnauthorized, useApiKeyStorage } from "../lib/apiKey.ts";
 import { useNativeHttp, type NativeHttpCall } from "../lib/httpTransport.ts";
+import { setSessionRefresher, useOidcStorage } from "../lib/oidc.ts";
 
 function storage() {
   const values = new Map<string, string>();
@@ -28,6 +29,59 @@ describe("api client key", () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
     useNativeHttp(null);
+    useOidcStorage(null);
+    setSessionRefresher(null);
+  });
+
+  it("should send the access token as a bearer and no key when the tab has signed in", async () => {
+    useApiKeyStorage(store);
+    setApiKey("synthetic-test-key");
+
+    const headers = await headersFor({}, () => Promise.resolve("synthetic-access"));
+
+    expect(headers["Authorization"]).toBe("Bearer synthetic-access");
+    expect(headers["X-Api-Key"]).toBeUndefined();
+  });
+
+  it("should send the key and no bearer when the tab has not signed in", async () => {
+    useApiKeyStorage(store);
+    setApiKey("synthetic-test-key");
+
+    const headers = await headersFor({}, () => Promise.resolve(null));
+
+    expect(headers["Authorization"]).toBeUndefined();
+    expect(headers["X-Api-Key"]).toBe("synthetic-test-key");
+  });
+
+  it("should refresh an expired session before the call rather than send it with no credential", async () => {
+    const values = new Map<string, string>([
+      [
+        "futures-liquidity-dashboard.oidc.session",
+        JSON.stringify({ accessToken: "expired", refreshToken: "synthetic-refresh", idToken: null, expiresAt: Date.now() - 1_000 }),
+      ],
+    ]);
+    useOidcStorage({
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => {
+        values.set(key, value);
+      },
+      removeItem: (key) => {
+        values.delete(key);
+      },
+    });
+    const fresh = { accessToken: "synthetic-access", refreshToken: "synthetic-refresh", idToken: null, expiresAt: Date.now() + 300_000 };
+    const refresh = vi.fn(async () => {
+      values.set("futures-liquidity-dashboard.oidc.session", JSON.stringify(fresh));
+      return fresh;
+    });
+    setSessionRefresher(refresh);
+    const fetchMock = vi.fn<(input: string, init?: RequestInit) => Promise<Response>>(async () => Response.json([]));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getInstruments();
+
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("Authorization")).toBe("Bearer synthetic-access");
   });
 
   it("should send the stored key as X-Api-Key and not in the url when a key is set", async () => {

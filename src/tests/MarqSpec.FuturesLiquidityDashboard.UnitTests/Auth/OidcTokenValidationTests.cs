@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
+using MarqSpec.FuturesLiquidityDashboard.Api.Auth;
 using MarqSpec.FuturesLiquidityDashboard.Api.Endpoints;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -65,6 +66,47 @@ public sealed class OidcTokenValidationTests : IDisposable
         using var client = _factory.Bearer(_factory.Token(signedWith: new RsaSecurityKey(rsa) { KeyId = "synthetic-signing-key" }));
 
         using var response = await client.GetAsync(Instruments);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Instruments_ShouldBeUnauthorized_WhenTheTokenIsAnIdToken()
+    {
+        using var client = _factory.Bearer(_factory.Token(payloadType: "ID"));
+
+        using var response = await client.GetAsync(Instruments);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized, "an ID token proves a sign-in to the browser and is no API credential");
+    }
+
+    [Fact]
+    public async Task Instruments_ShouldBeUnauthorized_WhenTheTokenHasNoType()
+    {
+        using var client = _factory.Bearer(_factory.Token(payloadType: null));
+
+        using var response = await client.GetAsync(Instruments);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Instruments_ShouldAnswerOk_WhenTheHeaderMarksAnRfc9068AccessToken()
+    {
+        using var client = _factory.Bearer(_factory.Token(payloadType: null, headerType: AuthServiceCollectionExtensions.AccessTokenHeaderType));
+
+        using var response = await client.GetAsync(Instruments);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Negotiate_ShouldBeUnauthorized_WhenTheHubQueryCarriesAnIdToken()
+    {
+        using var client = _factory.CreateClient();
+
+        using var response = await client.PostAsync(
+            new Uri($"/hubs/market/negotiate?negotiateVersion=1&access_token={_factory.Token(payloadType: "ID")}", UriKind.Relative), content: null);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }

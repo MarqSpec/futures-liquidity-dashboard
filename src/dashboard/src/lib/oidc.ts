@@ -156,6 +156,75 @@ export function needsRefresh(session: OidcSession, now: number = Date.now()): bo
   return session.expiresAt - now <= REFRESH_MARGIN_MS;
 }
 
+/**
+ * How long to wait before refreshing ahead of expiry: a minute ahead, or halfway through a token with under two
+ * minutes left, so a short-lived token is not refreshed every second. Never under a second.
+ */
+export function refreshDelay(expiresAt: number, now: number): number {
+  const remaining = expiresAt - now;
+  return Math.max(1_000, remaining - Math.min(60_000, remaining / 2));
+}
+
+let refresher: (() => Promise<OidcSession>) | null = null;
+let refreshing: Promise<OidcSession | null> | null = null;
+
+/**
+ * Lets callers refresh before they send: the sign-in gate registers how to reach the provider once it knows the
+ * endpoints, and passes null when it unmounts. Returns the function that unregisters it.
+ */
+export function setSessionRefresher(next: (() => Promise<OidcSession>) | null): () => void {
+  refresher = next;
+  refreshing = null;
+  return () => {
+    if (refresher === next) {
+      refresher = null;
+      refreshing = null;
+    }
+  };
+}
+
+/**
+ * Refreshes the session once, however many callers ask at the same time, so a rotated refresh token is never sent
+ * twice. Resolves to null when nothing can be refreshed or the provider refuses; the session is cleared then.
+ */
+export function refreshOnce(): Promise<OidcSession | null> {
+  const run = refresher;
+  if (!run) {
+    return Promise.resolve(null);
+  }
+  refreshing ??= run()
+    .then(
+      (session) => session,
+      () => null,
+    )
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+/**
+ * The access token to send now. A token that has expired, or is within the refresh margin, is refreshed first, so a
+ * call never goes out without a credential just because it expired between two refreshes. Null when this tab has not
+ * signed in, or the session has ended. It answers at once, not as a promise, when no refresh is needed, so a call
+ * that needs none still starts in the same tick.
+ */
+export function accessTokenForSend(now: () => number = Date.now): string | null | Promise<string | null> {
+  const session = readSession();
+  if (!session) {
+    return null;
+  }
+  if (needsRefresh(session, now()) && session.refreshToken && refresher) {
+    return refreshOnce().then((next) => (next && next.expiresAt > now() ? next.accessToken : readAccessToken(now())));
+  }
+  return readAccessToken(now());
+}
+
+/** {@link accessTokenForSend}, always as a promise: for the hub, whose token factory may be async. */
+export async function currentAccessToken(now: () => number = Date.now): Promise<string | null> {
+  return accessTokenForSend(now);
+}
+
 function base64Url(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) {
@@ -283,18 +352,25 @@ async function requestTokens(tokenEndpoint: string, form: URLSearchParams, fetch
   return parsed.data;
 }
 
-function sessionFrom(tokens: z.infer<typeof tokenResponseSchema>, now: number, previousRefresh: string | null): OidcSession {
+function sessionFrom(
+  tokens: z.infer<typeof tokenResponseSchema>,
+  now: number,
+  previousRefresh: string | null,
+  previousIdToken: string | null,
+): OidcSession {
   return {
     accessToken: tokens.access_token,
     refreshToken: tokens.refresh_token ?? previousRefresh,
-    idToken: tokens.id_token ?? null,
+    // A refresh may leave the ID token out; the one from sign-in is still the hint sign-out sends.
+    idToken: tokens.id_token ?? previousIdToken,
     expiresAt: now + (tokens.expires_in ?? DEFAULT_LIFETIME_S) * 1000,
   };
 }
 
 /**
  * Finishes a sign-in from the callback URL: checks the state, trades the code and verifier for tokens, checks the ID
- * token's nonce, and stores the session. Returns the path to open. The pending values are cleared whatever happens,
+ * token's nonce, and stores the session. The scope always holds `openid`, so an answer with no ID token is refused:
+ * without one the nonce cannot be checked, and a code injected into this tab would be accepted. Returns the path to open. The pending values are cleared whatever happens,
  * so a code is never traded twice.
  */
 export async function completeSignIn(
@@ -326,10 +402,10 @@ export async function completeSignIn(
     }),
     fetcher,
   );
-  if (tokens.id_token && payloadOf(tokens.id_token)?.["nonce"] !== pending.nonce) {
+  if (!tokens.id_token || payloadOf(tokens.id_token)?.["nonce"] !== pending.nonce) {
     throw new OidcError("The sign-in answer did not match this request. Sign in again.");
   }
-  writeSession(sessionFrom(tokens, now(), null));
+  writeSession(sessionFrom(tokens, now(), null, null));
   return pending.returnTo;
 }
 
@@ -351,7 +427,7 @@ export async function refreshSession(
       new URLSearchParams({ grant_type: "refresh_token", refresh_token: session.refreshToken, client_id: config.clientId }),
       fetcher,
     );
-    const next = sessionFrom(tokens, now(), session.refreshToken);
+    const next = sessionFrom(tokens, now(), session.refreshToken, session.idToken);
     writeSession(next);
     return next;
   } catch {
